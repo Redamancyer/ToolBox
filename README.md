@@ -2,6 +2,8 @@
 
 macOS 菜单栏工具箱，提供实用的系统增强功能。
 
+![ToolBox](Resources/ToolBox.png)
+
 ## 功能
 
 ### 平滑滚动
