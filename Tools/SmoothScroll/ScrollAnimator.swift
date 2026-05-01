@@ -1,11 +1,10 @@
 import CoreGraphics
-import CoreVideo
 import QuartzCore
 import Foundation
 
 final class ScrollAnimator {
     private let queue = DispatchQueue(label: "com.toolbox.scroll", qos: .userInteractive)
-    private var displayLink: CVDisplayLink?
+    private var timer: DispatchSourceTimer?
     private var eventSource: CGEventSource?
 
     private var isRunning = false
@@ -21,14 +20,10 @@ final class ScrollAnimator {
     var pixelMultiplier: Double = 1.0
 
     private static let basePixelsPerLine: Double = 10.0
+    private static let frameInterval: UInt64 = 8_000_000
 
     init() {
         eventSource = CGEventSource(stateID: .hidSystemState)
-        setupDisplayLink()
-    }
-
-    deinit {
-        stopDisplayLink()
     }
 
     func addScrollDelta(_ lineDelta: Int, axis: Int) {
@@ -53,95 +48,81 @@ final class ScrollAnimator {
 
             animatedSoFar = 0
             subPixelAccumulator = 0
-            animationStartTime = CACurrentMediaTime()
             animationDuration = durationSeconds
+            animationStartTime = CACurrentMediaTime()
 
             if !isRunning {
-                startDisplayLink()
+                startTimer()
             }
         }
     }
 
     func stop() {
         queue.async { [self] in
-            stopDisplayLink()
-            totalPixels = 0
-            animatedSoFar = 0
-            subPixelAccumulator = 0
-            lastDirection = 0
+            stopTimer()
         }
     }
 
-    // MARK: - DisplayLink
-
-    private func setupDisplayLink() {
-        CVDisplayLinkCreateWithActiveCGDisplays(&displayLink)
-        guard let displayLink else { return }
-
-        let callback: CVDisplayLinkOutputCallback = { _, _, _, _, _, userInfo -> CVReturn in
-            let animator = Unmanaged<ScrollAnimator>.fromOpaque(userInfo!).takeUnretainedValue()
-            animator.displayLinkFired()
-            return kCVReturnSuccess
-        }
-
-        let pointer = Unmanaged.passUnretained(self).toOpaque()
-        CVDisplayLinkSetOutputCallback(displayLink, callback, pointer)
-    }
-
-    private func startDisplayLink() {
-        guard let displayLink, !isRunning else { return }
+    private func startTimer() {
         isRunning = true
-        CVDisplayLinkStart(displayLink)
+        let t = DispatchSource.makeTimerSource(flags: .strict, queue: queue)
+        t.schedule(deadline: .now(), repeating: .nanoseconds(Int(Self.frameInterval)))
+        t.setEventHandler { [weak self] in
+            self?.timerFired()
+        }
+        timer = t
+        t.resume()
     }
 
-    private func stopDisplayLink() {
-        guard let displayLink, isRunning else { return }
+    private func stopTimer() {
+        timer?.cancel()
+        timer = nil
         isRunning = false
-        CVDisplayLinkStop(displayLink)
+        totalPixels = 0
+        animatedSoFar = 0
+        subPixelAccumulator = 0
+        lastDirection = 0
     }
 
-    private func displayLinkFired() {
-        queue.async { [self] in
-            guard isRunning else { return }
+    private func timerFired() {
+        guard isRunning else { return }
 
-            let now = CACurrentMediaTime()
-            var t = (now - animationStartTime) / animationDuration
-            t = min(max(t, 0), 1)
+        let now = CACurrentMediaTime()
+        let elapsed = now - animationStartTime
+        let t = min(elapsed / animationDuration, 1.0)
+        let eased = 1.0 - pow(1.0 - t, 3.0)
 
-            let inv = 1.0 - t
-            let progress = 1.0 - inv * inv * inv
+        let targetPixels = totalPixels * eased
+        let frameDelta = targetPixels - animatedSoFar
+        animatedSoFar = targetPixels
 
-            let targetPixels = totalPixels * progress
-            let rawDelta = targetPixels - animatedSoFar
-            animatedSoFar = targetPixels
+        let withAccum = frameDelta + subPixelAccumulator
+        let discrete = withAccum.rounded(.towardZero)
+        subPixelAccumulator = withAccum - discrete
 
-            let accumulated = rawDelta + subPixelAccumulator
-            let intDelta = Int(accumulated.rounded(.toNearestOrAwayFromZero))
-            subPixelAccumulator = accumulated - Double(intDelta)
+        if discrete != 0 {
+            postScroll(Int(discrete))
+        }
 
-            if intDelta != 0 {
-                postScroll(deltaY: currentAxis == 1 ? intDelta : 0,
-                           deltaX: currentAxis == 2 ? intDelta : 0)
-            }
-
-            if t >= 1.0 {
-                stopDisplayLink()
-                lastDirection = 0
-            }
+        if t >= 1.0 {
+            stopTimer()
         }
     }
 
-    // MARK: - Event Posting
+    private func postScroll(_ pixels: Int) {
+        let axis1: Int32 = currentAxis == 1 ? Int32(pixels) : 0
+        let axis2: Int32 = currentAxis == 2 ? Int32(pixels) : 0
 
-    private func postScroll(deltaY: Int, deltaX: Int) {
-        guard let event = CGEvent(scrollWheelEvent2Source: eventSource,
-                                  units: .pixel, wheelCount: 2,
-                                  wheel1: 0, wheel2: 0, wheel3: 0) else { return }
-        event.setIntegerValueField(.scrollWheelEventPointDeltaAxis1, value: Int64(deltaY))
-        event.setIntegerValueField(.scrollWheelEventPointDeltaAxis2, value: Int64(deltaX))
-        event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
-        event.setIntegerValueField(.scrollWheelEventFixedPtDeltaAxis1, value: Int64(Double(deltaY) * 65536.0))
-        event.setIntegerValueField(.scrollWheelEventFixedPtDeltaAxis2, value: Int64(Double(deltaX) * 65536.0))
-        event.post(tap: .cgSessionEventTap)
+        guard let event = CGEvent(
+            scrollWheelEvent2Source: eventSource,
+            units: .pixel,
+            wheelCount: 2,
+            wheel1: axis1,
+            wheel2: axis2,
+            wheel3: 0
+        ) else { return }
+
+        event.setIntegerValueField(CGEventField.scrollWheelEventIsContinuous, value: 1)
+        event.post(tap: CGEventTapLocation.cghidEventTap)
     }
 }
