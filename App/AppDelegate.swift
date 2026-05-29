@@ -4,7 +4,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let appState = AppState()
     private var menuBarManager: MenuBarManager?
     private let scrollInterceptor = ScrollInterceptor()
-    private let audioPlayer = SilentAudioPlayer()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         checkAccessibility()
@@ -15,12 +14,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         appState.onScrollSettingsChanged = { [weak self] in
             DispatchQueue.main.async { self?.applyScrollState() }
         }
-        appState.onAudioSettingsChanged = { [weak self] in
-            DispatchQueue.main.async { self?.applyAudioState() }
-        }
 
         applyScrollState()
-        applyAudioState()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -53,15 +48,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             scrollInterceptor.start()
         } else {
             scrollInterceptor.stop()
-        }
-    }
-
-    private func applyAudioState() {
-        audioPlayer.volume = Float(appState.audioVolume)
-        if appState.silentAudioEnabled {
-            audioPlayer.start()
-        } else {
-            audioPlayer.stop()
         }
     }
 }

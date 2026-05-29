@@ -5,7 +5,6 @@ import ServiceManagement
 @Observable
 final class AppState {
     var onScrollSettingsChanged: (() -> Void)?
-    var onAudioSettingsChanged: (() -> Void)?
 
     private var isLoading = false
 
@@ -25,13 +24,6 @@ final class AppState {
     }
     var speed: Double = 4.0 {
         didSet { guard !isLoading else { return }; save(); onScrollSettingsChanged?() }
-    }
-
-    var silentAudioEnabled: Bool = false {
-        didSet { guard !isLoading else { return }; save(); onAudioSettingsChanged?() }
-    }
-    var audioVolume: Double = 0.0 {
-        didSet { guard !isLoading else { return }; save(); onAudioSettingsChanged?() }
     }
 
     var accessibilityGranted: Bool = false {
@@ -56,8 +48,6 @@ final class AppState {
         d.set(smoothScrollEnabled, forKey: "smoothScrollEnabled")
         d.set(smoothness, forKey: "smoothness")
         d.set(speed, forKey: "speed")
-        d.set(silentAudioEnabled, forKey: "silentAudioEnabled")
-        d.set(audioVolume, forKey: "audioVolume")
     }
 
     private func saveSingle(_ key: String, value: Any) {
@@ -77,12 +67,6 @@ final class AppState {
         }
         if d.object(forKey: "speed") != nil {
             speed = d.double(forKey: "speed")
-        }
-        if d.object(forKey: "silentAudioEnabled") != nil {
-            silentAudioEnabled = d.bool(forKey: "silentAudioEnabled")
-        }
-        if d.object(forKey: "audioVolume") != nil {
-            audioVolume = d.double(forKey: "audioVolume")
         }
         if d.object(forKey: "launchAtLogin") != nil {
             launchAtLogin = d.bool(forKey: "launchAtLogin")

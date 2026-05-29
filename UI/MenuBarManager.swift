@@ -5,7 +5,6 @@ final class MenuBarManager: NSObject, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     private let appState: AppState
     private var scrollWindow: NSWindow?
-    private var audioWindow: NSWindow?
     private var launchItem: NSMenuItem?
 
     init(appState: AppState) {
@@ -17,7 +16,7 @@ final class MenuBarManager: NSObject, NSMenuDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = statusItem?.button {
             let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular)
-            button.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: "ToolBox")?.withSymbolConfiguration(config)
+            button.image = NSImage(systemSymbolName: "computermouse", accessibilityDescription: "ToolBox")?.withSymbolConfiguration(config)
         }
         statusItem?.menu = buildMenu()
     }
@@ -30,11 +29,6 @@ final class MenuBarManager: NSObject, NSMenuDelegate {
         scrollItem.target = self
         scrollItem.image = NSImage(systemSymbolName: "computermouse", accessibilityDescription: nil)
         menu.addItem(scrollItem)
-
-        let audioItem = NSMenuItem(title: "音频播放", action: #selector(openAudioSettings), keyEquivalent: "")
-        audioItem.target = self
-        audioItem.image = NSImage(systemSymbolName: "speaker.wave.2", accessibilityDescription: nil)
-        menu.addItem(audioItem)
 
         menu.addItem(.separator())
 
@@ -62,14 +56,6 @@ final class MenuBarManager: NSObject, NSMenuDelegate {
     @objc private func openScrollSettings() {
         showWindow(&scrollWindow, title: "平滑滚动", id: "scroll") {
             SmoothScrollView(appState: self.appState)
-                .padding(20)
-                .frame(width: 380, height: 180)
-        }
-    }
-
-    @objc private func openAudioSettings() {
-        showWindow(&audioWindow, title: "音频播放", id: "audio") {
-            SilentAudioView(appState: self.appState)
                 .padding(20)
                 .frame(width: 380, height: 180)
         }
